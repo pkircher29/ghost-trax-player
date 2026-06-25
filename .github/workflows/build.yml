@@ -67,8 +67,11 @@ jobs:
         run: |
           if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y
+            $env:PATH += ";C:\Program Files (x86)\NSIS"
+            [Environment]::SetEnvironmentVariable("PATH", $env:PATH, "Process")
           }
           makensis installer.nsi
+        shell: pwsh
 
       - name: Upload EXE
         uses: actions/upload-artifact@v4
