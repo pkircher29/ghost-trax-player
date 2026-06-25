@@ -372,7 +372,7 @@ class PlaybackWindow:
             scale = min(win_rect.width / SCREEN_WIDTH, win_rect.height / SCREEN_HEIGHT)
             new_w = int(SCREEN_WIDTH * scale)
             new_h = int(SCREEN_HEIGHT * scale)
-            scaled = pygame.transform.scale(cdg_surface, (new_w, new_h))  # nearest neighbor, keep pixel edges crisp
+            scaled = pygame.transform.smoothscale(cdg_surface, (new_w, new_h))
 
             self.screen.fill((0, 0, 0))
             self.screen.blit(scaled, ((win_rect.width - new_w) // 2, (win_rect.height - new_h) // 2))

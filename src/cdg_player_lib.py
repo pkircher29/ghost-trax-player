@@ -31,7 +31,7 @@ PACKETS_PER_SECOND = 300
 DEFAULT_PALETTE = [
     (0, 0, 0),         # 0  black  (background)
     (255, 255, 255),   # 1  white  (past/upcoming text)
-    (0, 0, 255),       # 2  blue   (active line)
+    (0, 255, 0),       # 2  bright green  (active word/line)
     (128, 128, 128),   # 3  gray   (unused)
     # indices 4-15 are unused but left as sensible defaults
     (0, 0, 0),
@@ -314,17 +314,28 @@ class CDGPlayer:
 
         self._process_packets(packet_index)
 
-        # Generate flat RGB bytes applying h_offset and v_offset
+        # Generate flat RGB bytes applying h_offset and v_offset.
+        # h_offset/v_offset shift the visible window within the 294x204 active
+        # area. A positive v_offset moves the window down, so we read earlier
+        # rows from the active area.
         rows = []
         for y in range(SCREEN_HEIGHT):
             if y < 12 or y >= SCREEN_HEIGHT - 12:
                 rows.append(self.border_row)
             else:
-                # active area shifted by v_offset & h_offset
-                v_row = self.screen[y + self.v_offset]
-                indices = v_row[6 + self.h_offset : 294 + self.h_offset]
-                active = b"".join(self.palette_bytes[idx] for idx in indices)
-                rows.append(self.left_border + active + self.right_border)
+                src_y = y - self.v_offset
+                if src_y < 12 or src_y >= SCREEN_HEIGHT - 12:
+                    rows.append(self.border_row)
+                else:
+                    v_row = self.screen[src_y]
+                    start_x = 6 - self.h_offset
+                    end_x = 294 - self.h_offset
+                    if start_x < 0 or end_x > SCREEN_WIDTH:
+                        rows.append(self.border_row)
+                    else:
+                        indices = v_row[start_x:end_x]
+                        active = b"".join(self.palette_bytes[idx] for idx in indices)
+                        rows.append(self.left_border + active + self.right_border)
 
         frame = CDGFrame(packet_index, packet_index / PACKETS_PER_SECOND, b"".join(rows))
         self.frame_cache[packet_index] = frame
