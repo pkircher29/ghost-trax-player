@@ -63,17 +63,32 @@ jobs:
       - name: Build EXE
         run: pyinstaller --clean --noconfirm GhostTraxPlayer.spec
 
+      - name: Build installer
+        run: |
+          if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y
+          }
+          makensis installer.nsi
+
       - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: GhostTraxPlayer-Windows
           path: dist/GhostTraxPlayer.exe
 
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: GhostTraxPlayer-Windows-Installer
+          path: GhostTraxPlayer_Setup.exe
+
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/GhostTraxPlayer.exe
+          files: |
+            dist/GhostTraxPlayer.exe
+            GhostTraxPlayer_Setup.exe
           fail_on_unmatched: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
