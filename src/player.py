@@ -32,6 +32,48 @@ from library import Library, scan_directory, Song
 from cdg_player_lib import CDGPlayer, SCREEN_WIDTH, SCREEN_HEIGHT, PACKETS_PER_SECOND
 
 
+def _is_vocal_reference(path: Path) -> bool:
+    """Return True for MP3s that are meant as vocal reference tracks, not playback backing tracks."""
+    stem = path.stem.lower().replace(" ", "")
+    return stem.endswith("_vocals") or stem.endswith("(vocals)") or stem.endswith("-vocals")
+
+
+def _find_case_insensitive(paths: list[Path], name: str) -> Optional[Path]:
+    wanted = name.lower()
+    return next((p for p in paths if p.name.lower() == wanted), None)
+
+
+def _choose_audio_pair(cdg: Path, mp3s: list[Path]) -> tuple[Optional[Path], Optional[Path]]:
+    """Choose music/vocal MP3s for a CDG, supporting old and new GhostTrax naming.
+
+    Current compatible package naming is:
+      xxx.cdg
+      xxx.mp3
+      xxx(vocals).mp3
+
+    Older GhostTrax packages used xxx_music.mp3 and xxx_vocals.mp3.
+    The fallback deliberately excludes vocal-reference files from the music slot.
+    """
+    base = cdg.stem
+    sorted_mp3s = sorted(mp3s, key=lambda p: p.name.lower())
+
+    music = (
+        _find_case_insensitive(sorted_mp3s, f"{base}.mp3")
+        or _find_case_insensitive(sorted_mp3s, f"{base}_music.mp3")
+    )
+    vocals = (
+        _find_case_insensitive(sorted_mp3s, f"{base}(vocals).mp3")
+        or _find_case_insensitive(sorted_mp3s, f"{base}_vocals.mp3")
+    )
+
+    if vocals is None:
+        vocals = next((p for p in sorted_mp3s if _is_vocal_reference(p)), None)
+    if music is None:
+        music = next((p for p in sorted_mp3s if not _is_vocal_reference(p)), None)
+
+    return music, vocals
+
+
 class TrackPack:
     """Container for extracted GhostTrax zip or explicit CDG+MP3 pair."""
 
@@ -48,15 +90,16 @@ class TrackPack:
         with zipfile.ZipFile(zip_path, "r") as zf:
             zf.extractall(temp)
 
-        cdg = next((f for f in temp.rglob("*.cdg")), None)
-        music = next((f for f in temp.rglob("*_music.mp3")), None)
-        vocals = next((f for f in temp.rglob("*_vocals.mp3")), None)
+        cdg = next((f for f in sorted(temp.rglob("*.cdg"), key=lambda p: p.name.lower())), None)
 
         if not cdg:
             raise ValueError("No .cdg file found in zip")
+
+        mp3s = list(temp.rglob("*.mp3"))
+        music, vocals = _choose_audio_pair(cdg, mp3s)
+
         if not music and not vocals:
-            mp3s = list(temp.rglob("*.mp3"))
-            music = mp3s[0] if mp3s else None
+            raise ValueError("No .mp3 audio file found in zip")
 
         return cls(cdg, music, vocals, temp)
 
@@ -125,8 +168,10 @@ class PlaybackWindow:
 
         self.music_channel = None
         self.vocals_channel = None
-        self.music_volume = 0.8
-        self.vocals_volume = 1.0
+        self.music_volume = 0.9
+        # Start in karaoke mode: vocals are loaded/synced but silent until the
+        # host deliberately raises the slider or presses M.
+        self.vocals_volume = 0.0
         self._load_audio()
 
     def _get_sound_at_pos(self, path: Path, pos: float) -> Optional[pygame.mixer.Sound]:

@@ -149,6 +149,7 @@ def find_audios_for_cdg(cdg_path: Path) -> List[Path]:
     parent = cdg_path.parent
     candidates = [
         parent / f"{base}.mp3",
+        parent / f"{base}(vocals).mp3",
         parent / f"{base}_music.mp3",
         parent / f"{base}_vocals.mp3",
     ]
