@@ -1,8 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from pathlib import Path
-
+block_cipher = None
 base_path = Path(SPECPATH).resolve()
+icon_file = base_path / 'src' / 'assets' / 'icons' / 'ghosttrax-player.ico'
+
 
 a = Analysis(
     [str(base_path / 'src' / 'player.py')],
@@ -42,4 +44,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(icon_file),
 )

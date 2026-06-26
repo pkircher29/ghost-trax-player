@@ -6,6 +6,8 @@ InstallDir "$LOCALAPPDATA\GhostTraxPlayer"
 RequestExecutionLevel user
 
 !define MUI_ABORTWARNING
+!define MUI_ICON "src\assets\icons\ghosttrax-player.ico"
+!define MUI_UNICON "src\assets\icons\ghosttrax-player.ico"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -22,7 +24,7 @@ Section "Install"
     SetOutPath "$INSTDIR"
     File /r "dist\GhostTraxPlayer.exe"
 
-    CreateShortcut "$DESKTOP\GhostTraxPlayer.lnk" "$INSTDIR\GhostTraxPlayer.exe"
+    CreateShortcut "$DESKTOP\GhostTraxPlayer.lnk" "$INSTDIR\GhostTraxPlayer.exe" "" "$INSTDIR\GhostTraxPlayer.exe" 0
 
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 
