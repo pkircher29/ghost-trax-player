@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Optional
 
 import pygame
-import license_check
 
 from library import Library, scan_directory, Song
 from cdg_player_lib import CDGPlayer, SCREEN_WIDTH, SCREEN_HEIGHT, PACKETS_PER_SECOND
@@ -603,7 +602,6 @@ class LibraryBrowser:
 
 
 def main():
-    license_check.verify_license()
     if len(sys.argv) > 1:
         # Direct playback mode
         path = Path(sys.argv[1])

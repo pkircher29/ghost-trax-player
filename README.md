@@ -38,12 +38,3 @@ GhostTraxPlayer.exe
 ```
 
 On first run, click **Scan Folder…** and choose the directory where your karaoke files are stored. The player will build a database and show your songs. Double-click any song to play.
-
-## Licensing & Authentication
-
-GhostTrax Player requires an active paid account subscription. On startup, it performs licensing checks:
-- It looks for local credentials cached at `~/.ghosttrax/license.json`.
-- If missing or invalid, the app prompts you for your **Email** and **API Access Token** (copied from your Auto-KJ account dashboard).
-- Credentials are validated via the cloud server's `/api/verify-license` gateway. 
-- Authorized tiers include: `GHOST-TRAX` (standalone), `VIP PASS`, `VIP QUAD`, and `INFINITE PLAY` (lifetime).
-- On success, the verified license state is cached locally in `~/.ghosttrax/license.json` for offline usage.
