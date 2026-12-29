@@ -15,8 +15,9 @@ It follows the OpenKJ / CD+G redbook layout:
   * Screen is 50 columns x 18 rows = 300 x 216
 """
 
+from collections import OrderedDict
 from dataclasses import dataclass
-from typing import Optional, Tuple, List
+from typing import List, Optional, Tuple
 
 
 PACKET_SIZE = 24
@@ -24,7 +25,7 @@ TILE_WIDTH = 6
 TILE_HEIGHT = 12
 SCREEN_TILE_COLS = 50
 SCREEN_TILE_ROWS = 18
-SCREEN_WIDTH = SCREEN_TILE_COLS * TILE_WIDTH   # 300
+SCREEN_WIDTH = SCREEN_TILE_COLS * TILE_WIDTH    # 300
 SCREEN_HEIGHT = SCREEN_TILE_ROWS * TILE_HEIGHT  # 216
 PACKETS_PER_SECOND = 300
 
@@ -33,7 +34,6 @@ DEFAULT_PALETTE = [
     (255, 255, 255),   # 1  white  (past/upcoming text)
     (0, 0, 255),       # 2  blue   (active line)
     (128, 128, 128),   # 3  gray   (unused)
-    # indices 4-15 are unused but left as sensible defaults
     (0, 0, 0),
     (0, 0, 0),
     (0, 0, 0),
@@ -70,12 +70,18 @@ class CDGState:
 class CDGPlayer:
     """Decode and render CDG packet stream into RGB frames."""
 
-    def __init__(self, data: bytes, palette: Optional[list] = None):
+    def __init__(
+        self,
+        data: bytes,
+        palette: Optional[list] = None,
+        max_cache_frames: int = 256,
+    ):
         self.data = data
         self.initial_palette = palette if palette is not None else DEFAULT_PALETTE.copy()
         self.num_packets = len(data) // PACKET_SIZE
-        self.frame_cache = {}
-        self.checkpoints = {}
+        self.max_cache_frames = max(0, int(max_cache_frames))
+        self.frame_cache: "OrderedDict[int, CDGFrame]" = OrderedDict()
+        self.checkpoints: dict[int, CDGState] = {}
 
         # Reset rendering state
         self._reset_state()
@@ -108,7 +114,7 @@ class CDGPlayer:
             border_color_idx=self.border_color_idx,
             h_offset=self.h_offset,
             v_offset=self.v_offset,
-            last_cmd_was_mempreset=self.last_cmd_was_mempreset
+            last_cmd_was_mempreset=self.last_cmd_was_mempreset,
         )
 
     def _update_cached_palette(self):
@@ -121,22 +127,34 @@ class CDGPlayer:
     def _decode_color(self, low: int, high: int) -> Tuple[int, int, int]:
         """Decode two 6-bit CDG color bytes to 24-bit RGB (OpenKJ mapping)."""
         red = 0
-        if low & 0x20: red += 8
-        if low & 0x10: red += 4
-        if low & 0x08: red += 2
-        if low & 0x04: red += 1
+        if low & 0x20:
+            red += 8
+        if low & 0x10:
+            red += 4
+        if low & 0x08:
+            red += 2
+        if low & 0x04:
+            red += 1
 
         green = 0
-        if low & 0x02: green += 8
-        if low & 0x01: green += 4
-        if high & 0x20: green += 2
-        if high & 0x10: green += 1
+        if low & 0x02:
+            green += 8
+        if low & 0x01:
+            green += 4
+        if high & 0x20:
+            green += 2
+        if high & 0x10:
+            green += 1
 
         blue = 0
-        if high & 0x08: blue += 8
-        if high & 0x04: blue += 4
-        if high & 0x02: blue += 2
-        if high & 0x01: blue += 1
+        if high & 0x08:
+            blue += 8
+        if high & 0x04:
+            blue += 4
+        if high & 0x02:
+            blue += 2
+        if high & 0x01:
+            blue += 1
 
         return (red * 17, green * 17, blue * 17)
 
@@ -213,6 +231,11 @@ class CDGPlayer:
 
     def _process_packets(self, target_idx: int):
         """Bring self.screen and state up to target_idx using checkpoints and increments."""
+        if self.num_packets == 0:
+            self.current_idx = -1
+            return
+        target_idx = max(0, min(target_idx, self.num_packets - 1))
+
         if target_idx < self.current_idx:
             # Seek backwards: load closest checkpoint at or before target
             chk_idx = -1
@@ -310,6 +333,7 @@ class CDGPlayer:
     def render_frame(self, packet_index: int) -> CDGFrame:
         """Render the screen state at a given packet index into RGB bytes."""
         if packet_index in self.frame_cache:
+            self.frame_cache.move_to_end(packet_index)
             return self.frame_cache[packet_index]
 
         self._process_packets(packet_index)
@@ -320,14 +344,18 @@ class CDGPlayer:
             if y < 12 or y >= SCREEN_HEIGHT - 12:
                 rows.append(self.border_row)
             else:
-                # active area shifted by v_offset & h_offset
-                v_row = self.screen[y + self.v_offset]
+                src_y = min(SCREEN_HEIGHT - 1, y + self.v_offset)
+                v_row = self.screen[src_y]
                 indices = v_row[6 + self.h_offset : 294 + self.h_offset]
                 active = b"".join(self.palette_bytes[idx] for idx in indices)
                 rows.append(self.left_border + active + self.right_border)
 
         frame = CDGFrame(packet_index, packet_index / PACKETS_PER_SECOND, b"".join(rows))
-        self.frame_cache[packet_index] = frame
+        if self.max_cache_frames > 0:
+            self.frame_cache[packet_index] = frame
+            self.frame_cache.move_to_end(packet_index)
+            while len(self.frame_cache) > self.max_cache_frames:
+                self.frame_cache.popitem(last=False)
         return frame
 
     def iter_frames(self):

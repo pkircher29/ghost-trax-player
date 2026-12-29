@@ -1,0 +1,65 @@
+:root {
+  /* Obsidian Console Surfaces */
+  --bg-void: #06070b;
+  --bg-chassis: #0b0d13;
+  --bg-panel: #10141d;
+  --bg-elevated: #161b27;
+  --bg-surface: #1b2130;
+  --bg-surface-hover: #22293b;
+  --bg-surface-active: #283146;
+
+  /* Hardware Hairlines & Specular Bevels */
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.095);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --bevel-top: inset 0 1px 0 rgba(255, 255, 255, 0.065);
+  --bevel-recessed: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+
+  /* Signature GhostTrax Hardware Accents (anchored to fader-ghost icon) */
+  --accent-mint: #22f089;
+  --accent-mint-dim: #15c46d;
+  --accent-mint-soft: rgba(34, 240, 137, 0.13);
+  --accent-mint-border: rgba(34, 240, 137, 0.34);
+  --accent-mint-glow: rgba(34, 240, 137, 0.28);
+
+  --accent-cyan: #38e4ff;
+  --accent-cyan-dim: #1ab8d6;
+  --accent-cyan-soft: rgba(56, 228, 255, 0.13);
+  --accent-cyan-border: rgba(56, 228, 255, 0.34);
+
+  --accent-magenta: #f43fa0;
+  --accent-magenta-soft: rgba(244, 63, 160, 0.14);
+  --accent-magenta-border: rgba(244, 63, 160, 0.36);
+
+  --accent-amber: #ffb020;
+  --accent-amber-soft: rgba(255, 176, 32, 0.14);
+
+  /* Text Hierarchy (WCAG AA+ on dark chassis) */
+  --text-primary: #f1f5fc;
+  --text-secondary: #9aa6be;
+  --text-muted: #64718a;
+  --text-inverse: #07120c;
+
+  /* Typography */
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  /* Concentric Radii */
+  --radius-xl: 16px;
+  --radius-lg: 12px;
+  --radius-md: 9px;
+  --radius-sm: 6px;
+  --radius-xs: 4px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-med: 200ms;
+
+  /* Layout Dimensions */
+  --topbar-h: 54px;
+  --sidebar-w: 344px;
+  --lyrics-w: 316px;
+}

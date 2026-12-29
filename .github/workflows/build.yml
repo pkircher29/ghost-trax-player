@@ -17,23 +17,69 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pygame pyinstaller
+          python -m pip install -r requirements.txt pyinstaller
 
-      - name: Player smoke tests
-        run: PYTHONPATH=src python -m unittest discover -s tests
+      - name: Frontend tests, typecheck, and build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run check
+          npm run build
 
-      - name: Build binary
-        run: ./build.sh
+      - name: Python backend tests
+        run: PYTHONPATH=src python -m unittest discover -s tests -v
 
-      - name: Upload binary
+      - name: Build Linux binary
+        run: |
+          chmod +x build.sh
+          pyinstaller --clean --noconfirm GhostTraxPlayer.spec
+
+      - name: Smoke-test Linux binary
+        run: |
+          python - <<'PY'
+          import json, subprocess, tempfile, time, urllib.request
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as td:
+              p = subprocess.Popen(
+                  ["./dist/GhostTraxPlayer", "--headless", "--port", "18765",
+                   "--db", f"{td}/lib.db", "--config", f"{td}/player.conf"]
+              )
+              try:
+                  for _ in range(40):
+                      try:
+                          with urllib.request.urlopen("http://127.0.0.1:18765/api/health", timeout=1) as r:
+                              data = json.loads(r.read().decode())
+                              assert data["ok"] is True
+                              break
+                      except Exception:
+                          time.sleep(0.25)
+                  else:
+                      raise SystemExit("Linux binary failed to answer /api/health")
+                  with urllib.request.urlopen("http://127.0.0.1:18765/", timeout=2) as r:
+                      assert "<title>GhostTrax Player</title>" in r.read().decode()
+                  print("Linux binary smoke test PASSED")
+              finally:
+                  p.terminate()
+                  p.wait(timeout=5)
+          PY
+
+      - name: Upload Linux binary
         uses: actions/upload-artifact@v4
         with:
           name: GhostTraxPlayer-Linux
@@ -53,25 +99,70 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pygame pyinstaller
+          python -m pip install -r requirements.txt pyinstaller
 
-      - name: Player smoke tests
-        run: python -m unittest discover -s tests
+      - name: Frontend tests, typecheck, and build
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+          npm run check
+          npm run build
+
+      - name: Python backend tests
+        run: python -m unittest discover -s tests -v
         env:
           PYTHONPATH: src
 
-      - name: Build EXE
+      - name: Build Windows EXE
         run: pyinstaller --clean --noconfirm GhostTraxPlayer.spec
 
-      - name: Build installer
+      - name: Smoke-test Windows EXE
+        shell: pwsh
+        run: |
+          python -c @"
+          import json, subprocess, tempfile, time, urllib.request
+          with tempfile.TemporaryDirectory() as td:
+              p = subprocess.Popen(
+                  [r'.\dist\GhostTraxPlayer.exe', '--headless', '--port', '18766',
+                   '--db', td + r'\lib.db', '--config', td + r'\player.conf']
+              )
+              try:
+                  for _ in range(40):
+                      try:
+                          with urllib.request.urlopen('http://127.0.0.1:18766/api/health', timeout=1) as r:
+                              data = json.loads(r.read().decode())
+                              assert data['ok'] is True
+                              break
+                      except Exception:
+                          time.sleep(0.25)
+                  else:
+                      raise SystemExit('Windows EXE failed to answer /api/health')
+                  with urllib.request.urlopen('http://127.0.0.1:18766/', timeout=2) as r:
+                      assert '<title>GhostTrax Player</title>' in r.read().decode()
+                  print('Windows EXE smoke test PASSED')
+              finally:
+                  p.terminate()
+                  p.wait(timeout=5)
+          "@
+
+      - name: Build NSIS installer
+        shell: pwsh
         run: |
           if (!(Get-Command makensis -ErrorAction SilentlyContinue)) {
             choco install nsis -y
@@ -79,15 +170,14 @@ jobs:
             [Environment]::SetEnvironmentVariable("PATH", $env:PATH, "Process")
           }
           makensis installer.nsi
-        shell: pwsh
 
-      - name: Upload EXE
+      - name: Upload Windows EXE
         uses: actions/upload-artifact@v4
         with:
           name: GhostTraxPlayer-Windows
           path: dist/GhostTraxPlayer.exe
 
-      - name: Upload installer
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: GhostTraxPlayer-Windows-Installer

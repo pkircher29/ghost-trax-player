@@ -1,32 +1,41 @@
 @echo off
 REM build-windows-player.bat — Build GhostTraxPlayer EXE and NSIS installer on Windows.
+REM Requires Python 3.10+ and Node.js 20+. Zero FFmpeg required.
 
 setlocal
 
 cd /d "%~dp0"
 
-REM Install dependencies if not already installed
+echo [1/4] Installing Python build dependencies...
 python -m pip install --upgrade pip --quiet
-python -m pip install pygame pillow pyinstaller --quiet
+python -m pip install -r requirements.txt pyinstaller --quiet
+if errorlevel 1 exit /b 1
 
-if not exist ffmpeg.exe (
-    echo Downloading ffmpeg for Windows...
-    powershell -Command "Invoke-WebRequest -Uri https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip -OutFile ffmpeg.zip"
-    powershell -Command "Expand-Archive -Path ffmpeg.zip -DestinationPath . -Force"
-    for /d %%D in (ffmpeg-*) do copy "%%D\bin\ffmpeg.exe" ffmpeg.exe
-    for /d %%D in (ffmpeg-*) do copy "%%D\bin\ffprobe.exe" ffprobe.exe
-    del /q ffmpeg.zip
-    for /d %%D in (ffmpeg-*) do rmdir /s /q "%%D"
+echo [2/4] Building Svelte 5 frontend...
+pushd frontend
+call npm ci --no-audit --no-fund
+if errorlevel 1 (
+    popd
+    exit /b 1
 )
+call npm run build
+if errorlevel 1 (
+    popd
+    exit /b 1
+)
+popd
 
+echo [3/4] Bundling dist\GhostTraxPlayer.exe...
 pyinstaller --clean --noconfirm GhostTraxPlayer.spec
+if errorlevel 1 exit /b 1
 
+echo [4/4] Building NSIS installer (if available)...
 if exist "C:\Program Files (x86)\NSIS\makensis.exe" (
     "C:\Program Files (x86)\NSIS\makensis.exe" installer.nsi
 ) else if exist "C:\Program Files\NSIS\makensis.exe" (
     "C:\Program Files\NSIS\makensis.exe" installer.nsi
 ) else (
-    echo NSIS not found; installer not built.
+    echo NSIS not found; skipping GhostTraxPlayer_Setup.exe.
 )
 
 echo Build complete.

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# PyInstaller & Installers
+build/
+dist/
+GhostTraxPlayer_Setup.exe
+*.spec.bak
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.svelte-kit/
+
+# Local data & OS noise
+*.db
+*.db-shm
+*.db-wal
+*.log
+.DS_Store
+Thumbs.db

@@ -1,11 +1,16 @@
-"""KV-style filename parser and output schema utilities.
+"""Karaoke filename parser and output schema utilities.
 
-Mirrors the karaoke-normalizer naming conventions.
+Supports GhostTrax catalog codes (e.g. ``GT-001 - Artist - Title``),
+Karaoke-Version / Sound Choice catalog codes (``KV11043315 - Artist - Title``),
+legacy underscore downloads (``Artist_Title(MP3+CDG_Karaoke)_12345-01.zip``),
+and plain ``Artist - Title`` filenames.
 """
 
+from __future__ import annotations
+
 import re
-from pathlib import Path
 from dataclasses import dataclass
+from pathlib import Path
 
 
 @dataclass
@@ -15,35 +20,70 @@ class ParsedFilename:
     raw_id: str
     manufacturer: str
     cleaned_name: str
+    track_code: str = ""
 
 
 DEFAULT_PREFIX = "KV"
 DEFAULT_SCHEMA = "{prefix}{id} - {artist} - {title}"
+
+# Matches both compact codes ("KV0001 - Artist - Title") and hyphenated
+# GhostTrax / disc codes ("GT-001 - Artist - Title", "SC8123-01 - Artist - Title").
 TARGET_PATTERN = re.compile(
-    r"^(?P<prefix>[A-Za-z]{2})(?P<id>\d+(?:-\d+)?)\s+-\s+(?P<artist>.+?)\s+-\s+(?P<title>.+)$"
+    r"^(?P<prefix>[A-Za-z]{2,5})(?P<sep>-?)(?P<id>\d+(?:-\d+)?)\s+-\s+(?P<artist>.+?)\s+-\s+(?P<title>.+)$"
 )
+
+# Matches plain "Artist - Title" without a catalog prefix.
+ARTIST_TITLE_PATTERN = re.compile(r"^(?P<artist>.+?)\s+-\s+(?P<title>.+)$")
+
+
+def format_track_code(prefix: str, song_id: str) -> str:
+    """Format a displayable catalog code from prefix and song_id."""
+    p = (prefix or "").strip()
+    s = (song_id or "").strip()
+    if p and s:
+        if p.upper() == "GT" and not s.startswith("-"):
+            return f"{p}-{s}"
+        return f"{p}{s}"
+    return p or s
 
 
 def parse_filename(filename: str, prefix: str = DEFAULT_PREFIX) -> ParsedFilename:
-    """Parse a karaoke-version style filename.
+    """Parse a karaoke filename into structured metadata."""
+    name = Path(filename).stem.strip()
 
-    Expected pattern:
-        Artist_Title(MP3+CDG_Karaoke)_12345-01.zip
-    """
-    name = Path(filename).stem
-
-    # If it already matches the target pattern, parse it directly
+    # 1. Standard catalog format: PREFIX[-]ID - Artist - Title
     m = TARGET_PATTERN.match(name)
     if m:
+        mfg = m.group("prefix")
+        sep = m.group("sep")
+        raw_id = m.group("id")
+        code = f"{mfg}{sep}{raw_id}"
         return ParsedFilename(
-            artist=m.group("artist"),
-            title=m.group("title"),
-            raw_id=m.group("id"),
-            manufacturer=m.group("prefix"),
+            artist=m.group("artist").strip(),
+            title=m.group("title").strip(),
+            raw_id=raw_id,
+            manufacturer=mfg,
             cleaned_name=name,
+            track_code=code,
         )
 
-    # Extract trailing ID: underscores or digits after last underscore/space
+    # 2. Plain "Artist - Title" (no catalog code)
+    m_plain = ARTIST_TITLE_PATTERN.match(name)
+    if m_plain and "_" not in m_plain.group("artist"):
+        artist = m_plain.group("artist").strip()
+        title = m_plain.group("title").strip()
+        # Strip trailing "(Karaoke)" / "(MP3+G)" tags from title if present
+        clean_title = re.sub(r"\s*\((?:mp3\+?c?dg|karaoke)[^)]*\)\s*$", "", title, flags=re.IGNORECASE).strip()
+        return ParsedFilename(
+            artist=artist or "Unknown",
+            title=clean_title or title or "Unknown",
+            raw_id="",
+            manufacturer="",
+            cleaned_name=f"{artist} - {clean_title or title}",
+            track_code="",
+        )
+
+    # 3. Legacy underscore Karaoke-Version format: Artist_Title(MP3+CDG_Karaoke)_12345-01
     id_match = re.search(r"_(\d+(?:-\d+)?)$", name)
     if not id_match:
         id_match = re.search(r"(\d+(?:-\d+)?)$", name)
@@ -54,7 +94,6 @@ def parse_filename(filename: str, prefix: str = DEFAULT_PREFIX) -> ParsedFilenam
     # Strip karaoke suffix like (MP3+CDG_Karaoke)
     name_without_id = re.sub(r"\(.*?\)", "", name_without_id).strip("_ ")
 
-    # Split on underscores
     parts = [p for p in name_without_id.split("_") if p]
 
     if len(parts) >= 3:
@@ -79,6 +118,7 @@ def parse_filename(filename: str, prefix: str = DEFAULT_PREFIX) -> ParsedFilenam
         raw_id=raw_id,
         manufacturer=prefix,
         cleaned_name=f"{prefix}{raw_id} - {artist} - {title}",
+        track_code=f"{prefix}{raw_id}",
     )
 
 
